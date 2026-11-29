@@ -44,6 +44,29 @@ async def fetch_dexscreener_token(address: str) -> Dict[str, Any]:
     volume = top.get("volume") or {}
     liquidity = top.get("liquidity") or {}
 
+    website = None
+    twitter = None
+    telegram = None
+    for p in target_pairs:
+        info = p.get("info") or {}
+        if not website:
+            websites = info.get("websites") or []
+            if websites and isinstance(websites[0], dict):
+                website = websites[0].get("url")
+        for s in info.get("socials") or []:
+            if not isinstance(s, dict):
+                continue
+            s_type = (s.get("type") or "").lower()
+            s_url = s.get("url")
+            if not s_url:
+                continue
+            if not twitter and s_type in ("twitter", "x"):
+                twitter = s_url
+            elif not telegram and s_type == "telegram":
+                telegram = s_url
+        if website and twitter and telegram:
+            break
+
     total_liquidity_usd = sum(
         float((p.get("liquidity") or {}).get("usd") or 0) for p in target_pairs
     )
@@ -75,6 +98,9 @@ async def fetch_dexscreener_token(address: str) -> Dict[str, Any]:
         "buys_24h": txns_24h.get("buys"),
         "sells_24h": txns_24h.get("sells"),
         "pair_created_at": top.get("pairCreatedAt"),
+        "website": website,
+        "twitter": twitter,
+        "telegram": telegram,
     }
 
 

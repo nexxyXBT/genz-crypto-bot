@@ -174,6 +174,9 @@ def format_fact_sheet(report: Dict[str, Any]) -> str:
         f"CMC Rank: {cmc.get('cmc_rank') or 'UNAVAILABLE (not on CMC or key unset)'}",
         f"Circulating / Total Supply: {cmc.get('circulating_supply') or 'UNAVAILABLE'} / {cmc.get('total_supply') or 'UNAVAILABLE'}",
         f"DexScreener URL: {dex.get('url') or 'UNAVAILABLE'}",
+        f"Website: {dex.get('website') or 'UNAVAILABLE'}",
+        f"X (Twitter): {dex.get('twitter') or 'UNAVAILABLE'}",
+        f"Telegram: {dex.get('telegram') or 'UNAVAILABLE'}",
         "",
         "RED FLAGS:",
     ]

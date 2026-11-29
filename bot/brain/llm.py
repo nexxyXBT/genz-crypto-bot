@@ -38,7 +38,8 @@ def build_system_prompt(
         "- Distinguish UNAVAILABLE data from zero ($0).\n"
         "- Clearly separate verified facts from speculation/opinion.\n"
         "- NEVER guarantee a token is safe or profitable.\n"
-        "- Format output using clean Telegram HTML ONLY: <b>bold</b>, <i>italic</i>, <code>code</code>. "
+        "- Format output using clean Telegram HTML ONLY: <b>bold</b>, <i>italic</i>, <code>code</code>, <a href=\"url\">text</a>. "
+        "- Include a compact <b>Links</b> section with any available Website, X, Telegram, and DexScreener links from the fact sheet (skip any marked UNAVAILABLE, never invent URLs). "
         "Do NOT use Markdown asterisks (**) or unsupported HTML tags."
     )
 
