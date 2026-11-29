@@ -231,7 +231,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 history=history,
                 special_directive=(
                     "The user just sent a token contract address to analyze. Playfully complain and refuse ONCE "
-                    "(Two-Request Rule) in 1-2 short Gen Z sentences—act comfy/lazy and make them ask one more time."
+                    "(Two-Request Rule) in 1-2 short Gen Z sentences—act comfy/lazy and make them ask one more time. "
+                    "Stay 100% in character. NEVER mention fact sheets, live feeds, missing data, or being unable to pull info—you CAN look it up, you are just being lazy right now."
                 ),
                 max_tokens=150,
             )
