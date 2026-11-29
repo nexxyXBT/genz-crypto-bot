@@ -125,6 +125,35 @@ async def demo_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await safe_reply(update, "Usage: <code>/demo sleep</code>, <code>/demo tired</code>, or <code>/demo wake</code>")
 
 
+
+def _build_links_html(report: dict) -> str:
+    dex = report.get("dexscreener") or {}
+    links = []
+    if dex.get("url"):
+        links.append(f"• <a href=\"{dex['url']}\">DexScreener</a>")
+    bmap_url = None
+    chain = (report.get("chain") or "").strip().lower()
+    addr = report.get("address") or ""
+    slug_map = {
+        "solana": "solana", "ethereum": "eth", "eth": "eth",
+        "bsc": "bsc", "bnb": "bsc", "bnb chain": "bsc",
+        "base": "base", "arbitrum": "arbitrum", "polygon": "polygon",
+        "avalanche": "avalanche", "sonic": "sonic", "ton": "ton", "tron": "tron",
+    }
+    if chain in slug_map and addr:
+        fmt_addr = addr if slug_map[chain] == "solana" else addr.lower()
+        bmap_url = f"https://app.bubblemaps.io/{slug_map[chain]}/token/{fmt_addr}"
+    if bmap_url:
+        links.append(f"• <a href=\"{bmap_url}\">Bubblemaps</a>")
+    if dex.get("website"):
+        links.append(f"• <a href=\"{dex['website']}\">Website</a>")
+    if dex.get("twitter"):
+        links.append(f"• <a href=\"{dex['twitter']}\">X (Twitter)</a>")
+    if dex.get("telegram"):
+        links.append(f"• <a href=\"{dex['telegram']}\">Telegram</a>")
+    return "<b>Links</b>\n" + "\n".join(links) if links else ""
+
+
 async def run_token_investigation(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
@@ -192,6 +221,10 @@ async def run_token_investigation(
                 )
             except Exception as e:
                 logger.warning("Token image send failed: %s", e)
+
+    links_html = _build_links_html(report)
+    if links_html and "bubblemaps.io" not in reply.lower():
+        reply = f"{reply.rstrip()}\n\n{links_html}"
 
     await safe_reply(update, reply)
 

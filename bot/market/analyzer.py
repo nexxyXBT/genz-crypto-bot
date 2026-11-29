@@ -132,6 +132,34 @@ async def analyze_token(
     }
 
 
+
+BUBBLEMAPS_CHAIN_SLUGS = {
+    "solana": "solana",
+    "ethereum": "eth",
+    "eth": "eth",
+    "bsc": "bsc",
+    "bnb": "bsc",
+    "bnb chain": "bsc",
+    "base": "base",
+    "arbitrum": "arbitrum",
+    "polygon": "polygon",
+    "avalanche": "avalanche",
+    "sonic": "sonic",
+    "ton": "ton",
+    "tron": "tron",
+}
+
+
+def build_bubblemaps_url(chain: Optional[str], address: str) -> Optional[str]:
+    if not chain or not address:
+        return None
+    slug = BUBBLEMAPS_CHAIN_SLUGS.get(chain.strip().lower())
+    if not slug:
+        return None
+    addr = address if slug == "solana" else address.lower()
+    return f"https://app.bubblemaps.io/{slug}/token/{addr}"
+
+
 def format_fact_sheet(report: Dict[str, Any]) -> str:
     '''Format the verified report into a strict Fact Sheet for Gemini.'''
     def fmt_usd(v: Optional[float]) -> str:
@@ -174,6 +202,7 @@ def format_fact_sheet(report: Dict[str, Any]) -> str:
         f"CMC Rank: {cmc.get('cmc_rank') or 'UNAVAILABLE (not on CMC or key unset)'}",
         f"Circulating / Total Supply: {cmc.get('circulating_supply') or 'UNAVAILABLE'} / {cmc.get('total_supply') or 'UNAVAILABLE'}",
         f"DexScreener URL: {dex.get('url') or 'UNAVAILABLE'}",
+        f"Bubblemaps URL: {build_bubblemaps_url(report.get('chain'), report.get('address', '')) or 'UNAVAILABLE'}",
         f"Website: {dex.get('website') or 'UNAVAILABLE'}",
         f"X (Twitter): {dex.get('twitter') or 'UNAVAILABLE'}",
         f"Telegram: {dex.get('telegram') or 'UNAVAILABLE'}",
