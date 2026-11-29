@@ -1,8 +1,7 @@
 import httpx
 from typing import Any, Dict
-from bot.config import CMC_API_KEY
 
-CMC_BASE = "https://pro-api.coinmarketcap.com"
+CMC_BASE = "https://api.sprites.dev/v1/gateway/custom_api/tceNZkL2aWXWafSS32q2Eg"
 
 
 async def fetch_cmc_token(address: str) -> Dict[str, Any]:
@@ -12,11 +11,8 @@ async def fetch_cmc_token(address: str) -> Dict[str, Any]:
     Step 2: /v2/cryptocurrency/quotes/latest?id={id} for market metrics.
     Gracefully returns found=False if CMC_API_KEY is not configured or token is unlisted.
     '''
-    if not CMC_API_KEY:
-        return {"found": False, "configured": False, "error": "CMC_API_KEY not set"}
 
     headers = {
-        "X-CMC_PRO_API_KEY": CMC_API_KEY,
         "Accept": "application/json",
     }
 
