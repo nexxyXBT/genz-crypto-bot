@@ -338,13 +338,15 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return
 
     # 2. Check if user is insisting after a Two-Request Rule pushback
-    if user.get("pending_ca") and user_is_insisting(user_text):
-        ca = user["pending_ca"]
-        hint = user.get("pending_chain_hint") or "unknown"
+    if user.get("pending_ca"):
+        if away_seconds < 300 and user_is_insisting(user_text):
+            ca = user["pending_ca"]
+            hint = user.get("pending_chain_hint") or "unknown"
+            await update_user(user_id, pending_ca=None, pending_chain_hint=None)
+            await safe_reply(update, "fine. give me a sec... 🙄")
+            await run_token_investigation(update, context, user, ca, hint, f"Analyze {ca}")
+            return
         await update_user(user_id, pending_ca=None, pending_chain_hint=None)
-        await safe_reply(update, "fine. give me a sec... 🙄")
-        await run_token_investigation(update, context, user, ca, hint, f"Analyze {ca}")
-        return
 
     # 3. Detect new Contract Address in message
     detected = extract_contract_address(user_text)

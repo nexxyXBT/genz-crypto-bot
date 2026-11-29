@@ -74,7 +74,7 @@ def should_trigger_two_request_rule(user: Dict[str, Any]) -> bool:
 
 def user_is_insisting(text: str) -> bool:
     low = text.lower().strip()
-    return any(k in low for k in INSIST_KEYWORDS) or len(low) <= 20
+    return any(k in low for k in INSIST_KEYWORDS)
 
 
 async def drain_energy_after_research(user: Dict[str, Any]) -> Dict[str, Any]:
