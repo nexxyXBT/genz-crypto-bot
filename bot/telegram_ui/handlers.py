@@ -165,6 +165,30 @@ async def run_token_investigation(
     await add_message(user_id, "user", user_text)
     await add_message(user_id, "assistant", reply)
     await drain_energy_after_research(user)
+
+    image_url = (report.get("dex") or {}).get("image_url")
+    if image_url:
+        if len(reply) <= 1000:
+            try:
+                await update.message.reply_photo(
+                    photo=image_url,
+                    caption=reply,
+                    parse_mode=ParseMode.HTML,
+                )
+                return
+            except Exception as e:
+                logger.warning("Photo+caption send failed, falling back to text: %s", e)
+        else:
+            try:
+                header = f"<b>{report['name']} ({report['symbol']})</b> • {report['chain']}"
+                await update.message.reply_photo(
+                    photo=image_url,
+                    caption=header,
+                    parse_mode=ParseMode.HTML,
+                )
+            except Exception as e:
+                logger.warning("Token image send failed: %s", e)
+
     await safe_reply(update, reply)
 
 

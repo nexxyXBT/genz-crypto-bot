@@ -44,11 +44,14 @@ async def fetch_dexscreener_token(address: str) -> Dict[str, Any]:
     volume = top.get("volume") or {}
     liquidity = top.get("liquidity") or {}
 
+    image_url = None
     website = None
     twitter = None
     telegram = None
     for p in target_pairs:
         info = p.get("info") or {}
+        if not image_url:
+            image_url = info.get("imageUrl")
         if not website:
             websites = info.get("websites") or []
             if websites and isinstance(websites[0], dict):
@@ -98,6 +101,7 @@ async def fetch_dexscreener_token(address: str) -> Dict[str, Any]:
         "buys_24h": txns_24h.get("buys"),
         "sells_24h": txns_24h.get("sells"),
         "pair_created_at": top.get("pairCreatedAt"),
+        "image_url": image_url,
         "website": website,
         "twitter": twitter,
         "telegram": telegram,
