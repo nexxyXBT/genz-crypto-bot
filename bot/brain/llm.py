@@ -57,7 +57,7 @@ async def generate_reply(
     history: List[Dict[str, str]],
     last_token_summary: Optional[str] = None,
     special_directive: Optional[str] = None,
-    max_tokens: int = 900,
+    max_tokens: int = 4096,
 ) -> str:
     system_prompt = build_system_prompt(
         user=user_state,
@@ -76,7 +76,8 @@ async def generate_reply(
         "contents": contents,
         "generationConfig": {
             "temperature": 0.4 if user_state.get("lock_in_mode") else 0.85,
-            "maxOutputTokens": max_tokens,
+            "maxOutputTokens": max(max_tokens, 4096),
+            "thinkingConfig": {"thinkingLevel": "minimal"},
         },
     }
 

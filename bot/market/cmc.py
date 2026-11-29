@@ -25,7 +25,7 @@ async def fetch_cmc_token(address: str) -> Dict[str, Any]:
             info_resp = await client.get(
                 f"{CMC_BASE}/v2/cryptocurrency/info",
                 headers=headers,
-                params={"address": address},
+                params={"address": address.lower() if address.startswith(("0x", "0X")) else address},
             )
             if info_resp.status_code == 400:
                 return {"found": False, "configured": True, "error": None}

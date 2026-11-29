@@ -1,3 +1,4 @@
+import re
 import logging
 from telegram import Update
 from telegram.constants import ChatAction, ParseMode
@@ -33,7 +34,7 @@ async def safe_reply(update: Update, text: str) -> None:
         try:
             await update.message.reply_text(chunk, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
         except Exception:
-            await update.message.reply_text(chunk, disable_web_page_preview=True)
+            await update.message.reply_text(re.sub(r"<[^>]+>", "", chunk), disable_web_page_preview=True)
 
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
