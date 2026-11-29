@@ -1,3 +1,4 @@
+import time
 import re
 import logging
 from telegram import Update
@@ -71,7 +72,10 @@ async def lockin_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user_id = update.effective_user.id
-    user = await refresh_energy(await get_or_create_user(user_id))
+    raw_user = await get_or_create_user(user_id)
+    prev_active = raw_user.get("last_active") or 0
+    away_seconds = (time.time() - prev_active) if prev_active > 0 else 0
+    user = await refresh_energy(raw_user)
     history = await get_investigation_history(user_id, limit=50)
 
     status_text = (
@@ -198,7 +202,10 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     user_id = update.effective_user.id
     user_text = update.message.text.strip()
-    user = await refresh_energy(await get_or_create_user(user_id))
+    raw_user = await get_or_create_user(user_id)
+    prev_active = raw_user.get("last_active") or 0
+    away_seconds = (time.time() - prev_active) if prev_active > 0 else 0
+    user = await refresh_energy(raw_user)
 
     # 1. Check Sleeping Mechanic
     still_sleeping, sleep_reply = await handle_sleep_check(user)
@@ -250,12 +257,30 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     last_inv = await get_last_investigation(user_id)
     last_summary = format_fact_sheet(last_inv["report"]) if (last_inv and last_inv.get("report")) else None
 
+    return_directive = None
+    if history:
+        if away_seconds >= 86400:
+            days = int(away_seconds // 86400)
+            return_directive = (
+                f"The user disappeared for {days} day(s) and just popped back up. "
+                "Open with a quick, lazy Gen Z reaction (like 'uhhh you again?' or 'back from the dead?') "
+                "before naturally replying to their message."
+            )
+        elif away_seconds >= 3600:
+            hours = int(away_seconds // 3600)
+            return_directive = (
+                f"The user is checking back in after {hours} hour(s) away. "
+                "Open with a quick, unbothered Gen Z reaction (like 'uhhh you again' or 'missed me?') "
+                "before naturally replying to their message."
+            )
+
     try:
         reply = await generate_reply(
             user_message=user_text,
             user_state=user,
             history=history,
             last_token_summary=last_summary,
+            special_directive=return_directive,
         )
         await add_message(user_id, "user", user_text)
         await add_message(user_id, "assistant", reply)
