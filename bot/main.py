@@ -1,11 +1,12 @@
 import logging
 from telegram import Update
-from telegram.ext import Application, CommandHandler, MessageHandler, filters
+from telegram.ext import Application, CommandHandler, MessageHandler, filters, CallbackQueryHandler
 
 from bot.brain.memory import init_db
 from bot.config import TELEGRAM_BOT_TOKEN, validate_config
 from bot.telegram_ui.handlers import (
     demo_command,
+    handle_deep_analysis_callback,
     handle_message,
     help_command,
     history_command,
@@ -48,6 +49,7 @@ def main() -> None:
     app.add_handler(CommandHandler("history", history_command))
     app.add_handler(CommandHandler("demo", demo_command))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+    app.add_handler(CallbackQueryHandler(handle_deep_analysis_callback, pattern=r'^deep:'))
 
     logger.info("Gen Z Token Analysis Bot is live (polling mode)...")
     app.run_polling(allowed_updates=Update.ALL_TYPES, bootstrap_retries=5)

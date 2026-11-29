@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Optional
 
 from bot.market.cmc import fetch_cmc_token
 from bot.market.dexscreener import fetch_dexscreener_token
+from bot.market.security import fetch_token_security
 
 
 async def analyze_token(
@@ -111,6 +112,47 @@ async def analyze_token(
             "liquidity_delta_pct": liq_delta,
         }
 
+    security = await fetch_token_security(address, chain)
+
+    buys_24h = dex_data.get("buys_24h")
+    sells_24h = dex_data.get("sells_24h")
+    buy_pressure_pct = None
+    if buys_24h is not None and sells_24h is not None and (buys_24h + sells_24h) > 0:
+        buy_pressure_pct = (buys_24h / (buys_24h + sells_24h)) * 100.0
+        if (buys_24h + sells_24h) < 15:
+            red_flags.append(f"Very low 24h trade activity ({buys_24h} buys / {sells_24h} sells) — basically flatlining.")
+        elif buy_pressure_pct < 35:
+            red_flags.append(f"Heavy sell pressure ({buy_pressure_pct:.0f}% buys vs {100 - buy_pressure_pct:.0f}% sells).")
+        elif buy_pressure_pct > 75 and (buys_24h + sells_24h) >= 20:
+            signals.append(f"Strong buy-side flow ({buy_pressure_pct:.0f}% buys).")
+
+    vol_liq_ratio = None
+    if volume_24h is not None and liquidity_usd and liquidity_usd > 0:
+        vol_liq_ratio = volume_24h / liquidity_usd
+        if vol_liq_ratio < 0.05:
+            red_flags.append(f"Dead volume-to-liquidity ratio ({vol_liq_ratio:.2f}x) — stagnant pool.")
+        elif vol_liq_ratio > 5.0:
+            signals.append(f"High volume-to-liquidity churn ({vol_liq_ratio:.2f}x) — intense volatility or wash flow.")
+
+    if security.get("available"):
+        top10 = security.get("top10_holder_pct")
+        if top10 is not None:
+            if top10 >= 50:
+                red_flags.append(f"Extreme holder concentration: top 10 hold {top10:.1f}% of supply (check Bubblemaps for bundles).")
+            elif top10 >= 30:
+                red_flags.append(f"Elevated holder concentration: top 10 hold {top10:.1f}% of supply.")
+            else:
+                signals.append(f"Relatively distributed top 10 holders ({top10:.1f}% of supply).")
+        if security.get("is_honeypot"):
+            red_flags.append("CRITICAL: GoPlus flags this token as a HONEYPOT.")
+        if security.get("mint_authority"):
+            red_flags.append("Solana mint authority is STILL ENABLED (supply can be inflated).")
+        if security.get("freeze_authority"):
+            red_flags.append("Solana freeze authority is STILL ENABLED (wallets can be frozen).")
+        for note in (security.get("risk_notes") or [])[:3]:
+            red_flags.append(f"{security['source']} flag: {note}")
+
+
     return {
         "found": True,
         "address": address,
@@ -127,6 +169,9 @@ async def analyze_token(
         "cmc": cmc_data,
         "dex": dex_data,
         "red_flags": red_flags,
+        "security": security,
+        "buy_pressure_pct": buy_pressure_pct,
+        "vol_liq_ratio": vol_liq_ratio,
         "signals": signals,
         "comparison": comparison,
     }
@@ -157,7 +202,7 @@ def build_bubblemaps_url(chain: Optional[str], address: str) -> Optional[str]:
     if not slug:
         return None
     addr = address if slug == "solana" else address.lower()
-    return f"https://app.bubblemaps.io/{slug}/token/{addr}"
+    return f"https://v2.bubblemaps.io/map?address={addr}&chain={slug}"
 
 
 def format_fact_sheet(report: Dict[str, Any]) -> str:
@@ -199,6 +244,10 @@ def format_fact_sheet(report: Dict[str, Any]) -> str:
         f"DEX: {dex.get('dex_id') or 'UNAVAILABLE'} | Pair Age: {age_str}",
         f"24h Price Change: {fmt_pct(cmc.get('percent_change_24h') if cmc.get('percent_change_24h') is not None else dex.get('price_change_24h'))}",
         f"24h Txns (Buys / Sells): {dex.get('buys_24h', 'UNAVAILABLE')} / {dex.get('sells_24h', 'UNAVAILABLE')}",
+        f"Buy Pressure: {f"{report['buy_pressure_pct']:.1f}% buys" if report.get('buy_pressure_pct') is not None else 'UNAVAILABLE'}",
+        f"Volume / Liquidity Ratio: {f"{report['vol_liq_ratio']:.2f}x" if report.get('vol_liq_ratio') is not None else 'UNAVAILABLE'}",
+        f"Top 10 Holders Share: {f"{(report.get('security') or {}).get('top10_holder_pct'):.1f}% ({(report.get('security') or {}).get('source')})" if (report.get('security') or {}).get('top10_holder_pct') is not None else 'UNAVAILABLE (check Bubblemaps link)'}",
+        f"Holder Count: {(report.get('security') or {}).get('holder_count') or 'UNAVAILABLE'}",
         f"CMC Rank: {cmc.get('cmc_rank') or 'UNAVAILABLE (not on CMC or key unset)'}",
         f"Circulating / Total Supply: {cmc.get('circulating_supply') or 'UNAVAILABLE'} / {cmc.get('total_supply') or 'UNAVAILABLE'}",
         f"DexScreener URL: {dex.get('url') or 'UNAVAILABLE'}",

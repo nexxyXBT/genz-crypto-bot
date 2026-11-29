@@ -1,7 +1,7 @@
 import time
 import re
 import logging
-from telegram import Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ChatAction, ParseMode
 from telegram.ext import ContextTypes
 
@@ -28,14 +28,25 @@ from bot.market.detector import extract_contract_address
 logger = logging.getLogger(__name__)
 
 
-async def safe_reply(update: Update, text: str) -> None:
+async def safe_reply(update: Update, text: str, reply_markup=None) -> None:
     '''Send HTML message with automatic chunking and plain-text fallback.'''
+    target_msg = update.effective_message
     chunks = [text[i : i + 3900] for i in range(0, len(text), 3900)] or ["..."]
-    for chunk in chunks:
+    for idx, chunk in enumerate(chunks):
+        markup = reply_markup if idx == len(chunks) - 1 else None
         try:
-            await update.message.reply_text(chunk, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+            await target_msg.reply_text(
+                chunk,
+                parse_mode=ParseMode.HTML,
+                disable_web_page_preview=True,
+                reply_markup=markup,
+            )
         except Exception:
-            await update.message.reply_text(re.sub(r"<[^>]+>", "", chunk), disable_web_page_preview=True)
+            await target_msg.reply_text(
+                re.sub(r"<[^>]+>", "", chunk),
+                disable_web_page_preview=True,
+                reply_markup=markup,
+            )
 
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -142,7 +153,7 @@ def _build_links_html(report: dict) -> str:
     }
     if chain in slug_map and addr:
         fmt_addr = addr if slug_map[chain] == "solana" else addr.lower()
-        bmap_url = f"https://app.bubblemaps.io/{slug_map[chain]}/token/{fmt_addr}"
+        bmap_url = f"https://v2.bubblemaps.io/map?address={fmt_addr}&chain={slug_map[chain]}"
     if bmap_url:
         links.append(f"• <a href=\"{bmap_url}\">Bubblemaps</a>")
     if dex.get("website"):
@@ -152,6 +163,86 @@ def _build_links_html(report: dict) -> str:
     if dex.get("telegram"):
         links.append(f"• <a href=\"{dex['telegram']}\">Telegram</a>")
     return "<b>Links</b>\n" + "\n".join(links) if links else ""
+
+
+
+def _build_report_keyboard(report: dict) -> InlineKeyboardMarkup:
+    addr = report.get("address") or ""
+    chain = (report.get("chain") or "").strip().lower()
+    dex = report.get("dexscreener") or {}
+
+    slug_map = {
+        "solana": "solana", "ethereum": "eth", "eth": "eth",
+        "bsc": "bsc", "bnb": "bsc", "bnb chain": "bsc",
+        "base": "base", "arbitrum": "arbitrum", "polygon": "polygon",
+        "avalanche": "avalanche", "sonic": "sonic", "ton": "ton", "tron": "tron",
+    }
+    bmap_url = None
+    if chain in slug_map and addr:
+        fmt_addr = addr if slug_map[chain] == "solana" else addr.lower()
+        bmap_url = f"https://v2.bubblemaps.io/map?address={fmt_addr}&chain={slug_map[chain]}"
+
+    rows = []
+    if addr and len(f"deep:{addr}".encode("utf-8")) <= 64:
+        rows.append([InlineKeyboardButton("🔬 Run Full Analysis", callback_data=f"deep:{addr}")])
+
+    link_row = []
+    if bmap_url:
+        link_row.append(InlineKeyboardButton("🫧 Bubblemaps", url=bmap_url))
+    if dex.get("url"):
+        link_row.append(InlineKeyboardButton("📊 DexScreener", url=dex["url"]))
+    if link_row:
+        rows.append(link_row)
+
+    return InlineKeyboardMarkup(rows)
+
+
+async def handle_deep_analysis_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer("pulling full receipts...")
+
+    data = query.data or ""
+    if not data.startswith("deep:"):
+        return
+
+    address = data.split(":", 1)[1].strip()
+    user_id = update.effective_user.id
+    raw_user = await get_or_create_user(user_id)
+    user = await refresh_energy(raw_user)
+
+    await context.bot.send_chat_action(chat_id=update.effective_chat.id, action=ChatAction.TYPING)
+    prev = await get_last_investigation(user_id, contract_address=address)
+    report = await analyze_token(address, chain_hint="unknown", previous_report=prev)
+
+    if not report.get("found"):
+        await safe_reply(update, f"couldn't pull fresh data for <code>{address}</code>.")
+        return
+
+    fact_sheet = format_fact_sheet(report)
+    history = await get_recent_messages(user_id, limit=6)
+    directive = (
+        "Run a FULL DEEP-DIVE TOKEN ANALYSIS in Telegram HTML based STRICTLY on the Verified Fact Sheet below. "
+        "You MUST include these exact sections:\n"
+        "1. <b>Holders &amp; Bubblemaps Check</b>: Analyze Top 10 Holders Share, holder count, any RugCheck/GoPlus/Solana RPC security flags (mint/freeze/honeypot), and tell the user what to verify on the Bubblemaps link (bundled wallets / connected clusters).\n"
+        "2. <b>MCap vs Liquidity Health</b>: Break down Market Cap/FDV vs Top Pool Liquidity and slippage/exit risk.\n"
+        "3. <b>Volume &amp; Buy/Sell Flow</b>: Analyze 24h Volume, Volume/Liquidity ratio, and Buy Pressure % (buys vs sells) to judge whether flow is organic, dead, or dumping.\n"
+        "4. <b>Final Verdict</b>: Sharp, unfiltered takeaway in character.\n"
+        "Do NOT invent any missing numbers—if a metric says UNAVAILABLE, state it plainly.\n\n" + fact_sheet
+    )
+
+    reply = await generate_reply(
+        user_message=f"Run full analysis on {address}",
+        user_state=user,
+        history=history,
+        special_directive=directive,
+        max_tokens=1100,
+    )
+    await add_message(user_id, "user", f"[Full Analysis] {address}")
+    await add_message(user_id, "assistant", reply)
+
+    kb = _build_report_keyboard(report)
+    link_only = InlineKeyboardMarkup(kb.inline_keyboard[1:]) if len(kb.inline_keyboard) > 1 else None
+    await safe_reply(update, reply, reply_markup=link_only)
 
 
 async def run_token_investigation(
@@ -222,11 +313,8 @@ async def run_token_investigation(
             except Exception as e:
                 logger.warning("Token image send failed: %s", e)
 
-    links_html = _build_links_html(report)
-    if links_html and "bubblemaps.io" not in reply.lower():
-        reply = f"{reply.rstrip()}\n\n{links_html}"
-
-    await safe_reply(update, reply)
+    keyboard = _build_report_keyboard(report)
+    await safe_reply(update, reply, reply_markup=keyboard)
 
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
